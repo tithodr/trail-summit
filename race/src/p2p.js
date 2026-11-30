@@ -5,7 +5,7 @@
    work unchanged against either transport. */
 (function (root) {
   'use strict';
-  const BROKERS = ['wss://mqtt.eclipseprojects.io:443/mqtt', 'wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
+  const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://mqtt.eclipseprojects.io:443/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
   const PREFIX = 'raceasone-';
   const QS = new URLSearchParams(location.search);
   const LOCAL = QS.has('local'); // same-device testing with BroadcastChannel
@@ -63,8 +63,9 @@
   // ------------------------------------------------------------------ phone transport
   function PhoneNet(room, key, pid, onMsg, onStatus) {
     let bc = null, peer = null, conn = null, retry = null, relay = null, bi = 0, via = '', rtimer = null;
+    const diag = { p2p: typeof Peer !== 'undefined' ? '…' : 'lib', relay: typeof mqtt !== 'undefined' ? '…' : 'lib', broker: '', tries: 0 };
     const p2pOpen = () => !!(conn && conn.open);
-    const upd = () => { const was = via; via = p2pOpen() ? 'direct' : relay && relay.ready ? 'relay' : ''; onStatus(!!via, via, was !== via); };
+    const upd = () => { const was = via; via = p2pOpen() ? 'direct' : relay && relay.ready ? 'relay' : ''; diag.p2p = p2pOpen() ? 'ok' : diag.p2p; diag.relay = relay ? (relay.ready ? 'ok' : relay.err ? 'fail' : '…') : diag.relay; onStatus(!!via, via, was !== via); };
     if (LOCAL) {
       bc = new BroadcastChannel(PREFIX + room);
       bc.onmessage = e => { const d = e.data; if (d && (d.to === pid || d.to === '*')) onMsg(d.msg); };
@@ -82,27 +83,32 @@
           peer = new Peer();
           peer.on('open', connect);
           peer.on('disconnected', () => { upd(); try { peer.reconnect(); } catch (e) { /* ignore */ } });
-          peer.on('error', e => { upd(); if (e.type === 'peer-unavailable') sched(); else if (e.type === 'network' || e.type === 'server-error') { try { peer.destroy(); } catch (x) { /* ignore */ } setTimeout(mk, 4000); } });
+          peer.on('error', e => { diag.p2p = e.type === 'peer-unavailable' ? 'nohost' : 'fail'; upd(); if (e.type === 'peer-unavailable') sched(); else if (e.type === 'network' || e.type === 'server-error') { try { peer.destroy(); } catch (x) { /* ignore */ } setTimeout(mk, 4000); } });
         };
         mk();
         document.addEventListener('visibilitychange', () => { if (!document.hidden && !p2pOpen()) sched(); });
       }
       if (key) {
         const T = topic(room, key), subs = [T + '/p/' + pid];
+        // try brokers in turn: move on quickly when one refuses, or after 9 s of silence
+        let armed = false;
+        const arm = ms => { if (armed) return; armed = true; rtimer = setTimeout(() => { armed = false; if (!relay || !relay.ready) { bi++; next(); } }, ms); };
         const next = () => {
           if (relay && relay.ready) return; if (relay) relay.end();
           const url = BROKERS[bi % BROKERS.length];
-          relay = mConn(url, subs, (t, d) => { if (!p2pOpen()) onMsg(d); }, upd);
-          clearTimeout(rtimer); rtimer = setTimeout(() => { if (!relay.ready) { bi++; next(); } }, 9000);
+          diag.broker = url.replace('wss://', '').split(/[:/]/)[0]; diag.tries++;
+          const me = relay = mConn(url, subs, (t, d) => { if (!p2pOpen()) onMsg(d); }, () => { upd(); if (me === relay && !me.ready && me.err) { clearTimeout(rtimer); armed = false; arm(1500); } });
+          clearTimeout(rtimer); armed = false; arm(7000);
         };
         whenMqtt(next);
-        setInterval(() => { if (relay && !relay.ready) { clearTimeout(rtimer); rtimer = setTimeout(() => { if (!relay.ready) { bi++; next(); } }, 9000); } }, 6000);
+        setInterval(() => { if (relay && !relay.ready) arm(7000); }, 5000);
       }
     }
     const T = key ? topic(room, key) : '';
     return {
       send(msg) { msg.pid = pid; if (bc) { bc.postMessage({ from: pid, msg }); return; } if (p2pOpen()) { try { conn.send(msg); } catch (e) { /* ignore */ } } else if (relay && relay.ready) relay.pub(T + '/h', msg); },
       via: () => via,
+      diag: () => diag,
     };
   }
 
@@ -217,6 +223,7 @@
     // keep the host aware we're here; re-send join until acknowledged
     setInterval(() => { if (!self.connected) return; if (!joined && hello) net.send(hello()); else net.send({ t: 'ping' }); }, 3000);
     self.send = o => net.send(o);
+    self.diag = () => Object.assign({ joined }, net.diag());
     self.hello = fn => { hello = fn; if (self.connected) net.send(fn()); };
     self.now = () => { const v = self.last; if (!v) return 0; return v.t + (v.paused || v.phase === 'lobby' || v.phase === 'finished' ? 0 : (performance.now() - self.recvAt) / 1000); };
     return self;

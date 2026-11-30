@@ -25,7 +25,17 @@
   const tok = c => store.get('tok.' + c, null);
   if (code && tok(code)) { doJoin(true); }
 
+  // connection diagnostics shown under the join button (P2P builds)
+  let joinT0 = 0;
+  setInterval(() => {
+    const el = document.getElementById('netinfo'); if (!el || !net || !net.diag) return;
+    const d = net.diag(), w = d => ({ ok: 'OK', fail: t('net.fail'), nohost: t('net.nohost'), lib: t('net.lib'), '…': '…' }[d] || d);
+    let txt = 'P2P: ' + w(d.p2p) + ' · Relay: ' + w(d.relay) + (d.broker ? ' (' + d.broker + ')' : '');
+    if (!d.joined && joinT0 && Date.now() - joinT0 > 15000) txt += ' — ' + t('net.hint');
+    el.textContent = txt;
+  }, 1000);
   function doJoin(silent) {
+    joinT0 = Date.now();
     ensureNet();
     if (P2P && !silent) { app.querySelector('#jf button.big') && (app.querySelector('#jf button.big').textContent = t('join.reconnect')); }
     net.hello(() => ({ t: 'join', code, name: prefs.name, pref: prefs.pref || null, token: tok(code) }));
@@ -65,7 +75,7 @@
       <form id="jf"><div class="field"><label for="code">${esc(t('join.code'))}</label><input class="input" id="code" maxlength="4" autocomplete="off" autocapitalize="characters" value="${esc(code)}" style="font-size:28px;letter-spacing:.3em;text-transform:uppercase;font-weight:800" required></div>
       <div class="field"><label for="nm">${esc(t('lbl.name'))}</label><input class="input" id="nm" maxlength="18" value="${esc(prefs.name)}" required></div>
       <div class="field"><label>${esc(t('lbl.prefer'))}</label><div class="seg" id="pref" style="flex-wrap:wrap">${[''].concat(U.DIVS).map(d => `<button type="button" data-d="${d}" class="${(prefs.pref || '') === d ? 'on' : ''}">${esc(d ? U.divName(d).split(' ')[0] : t('lbl.any'))}</button>`).join('')}</div></div>
-      <button class="btn pri big" style="width:100%">${esc(t('btn.join'))}</button></form></div></div>
+      <button class="btn pri big" style="width:100%">${esc(t('btn.join'))}</button></form><p class="dim" id="netinfo" style="font-size:12.5px;margin:10px 0 0"></p></div></div>
       <p class="dim" style="font-size:12.5px;text-align:center">${esc(t('app.slogan'))}</p></div>`;
     document.getElementById('pref').onclick = e => { const b = e.target.closest('button'); if (!b) return; prefs.pref = b.dataset.d || null; store.set('player', prefs); document.querySelectorAll('#pref button').forEach(x => x.classList.toggle('on', x === b)); };
     document.getElementById('jf').onsubmit = e => { e.preventDefault(); code = document.getElementById('code').value.trim().toUpperCase(); prefs.name = document.getElementById('nm').value.trim().slice(0, 18) || 'Player'; store.set('player', prefs); doJoin(false); };
@@ -74,7 +84,7 @@
   // ------------------------------------------------------------ waiting room + briefing
   function renderWait() {
     topbar();
-    app.innerHTML = `<div class="join" style="max-width:640px"><div class="panel"><div class="bd" style="padding-top:16px"><div class="spaced">${esc(t('brief.title'))}</div><h2 style="margin:6px 0">${esc(v.me ? v.me.name : '')}</h2><p class="mute">${esc(t('join.wait'))}</p><div id="brief"></div></div></div></div>`;
+    app.innerHTML = `<div class="join" style="max-width:640px"><div class="panel"><div class="bd" style="padding-top:16px"><div class="spaced">${esc(t('brief.title'))}</div><h2 style="margin:6px 0">${esc(v.me ? v.me.name : '')}</h2><p class="mute">${esc(t('join.wait'))}</p><p class="dim" id="netinfo" style="font-size:12.5px"></p><div id="brief"></div></div></div></div>`;
     update();
   }
   function briefHtml() {
