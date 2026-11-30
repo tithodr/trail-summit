@@ -61,8 +61,9 @@
   function topbar() {
     const me = v && v.me;
     top.innerHTML = `<div class="brand">${U.mark()}<div><b>RACE AS ONE</b><small>${esc(me ? me.name : t('app.tag'))}</small></div></div>
-      <div class="meta"><div class="ico keep"><span id="conn" class="pill warn" style="border:0"></span>${code && joined ? `<span class="pill">${esc(code)}</span>` : ''}<button class="iconbtn" id="lang" style="font-weight:800">${I.getLang() === 'en' ? 'ID' : 'EN'}</button><button class="iconbtn" id="snd" aria-label="${esc(t('setup.sound'))}">${U.icon(sound.on ? 'sound' : 'mute')}</button></div></div>`;
+      <div class="meta"><div class="ico keep"><span id="conn" class="pill warn" style="border:0"></span>${code && joined ? `<span class="pill">${esc(code)}</span>` : ''}<button class="iconbtn" id="fsb" aria-label="${esc(t('btn.full'))}">${U.icon('full')}</button><button class="iconbtn" id="lang" style="font-weight:800">${I.getLang() === 'en' ? 'ID' : 'EN'}</button><button class="iconbtn" id="snd" aria-label="${esc(t('setup.sound'))}">${U.icon(sound.on ? 'sound' : 'mute')}</button></div></div>`;
     document.getElementById('lang').onclick = () => { prefs.lang = I.getLang() === 'en' ? 'id' : 'en'; prefs.langSet = true; I.setLang(prefs.lang); store.set('player', prefs); render(); };
+    document.getElementById('fsb').onclick = () => U.toggleFullscreen();
     document.getElementById('snd').onclick = () => { sound.init(); sound.setOn(!sound.on); prefs.sound = sound.on; store.set('player', prefs); topbar(); };
   }
   function render() { if (raf) cancelAnimationFrame(raf); raf = null; if (mg) mg.close(); topbar(); if (mode === 'join') renderJoin(); else if (mode === 'wait') renderWait(); else if (mode === 'game') renderGame(); else renderRes(); }
@@ -99,15 +100,15 @@
       <div id="pst"></div>
       <div class="panel tasks"><div class="hd"><span class="slash sm"><h3>${esc(t('lbl.tasks'))}</h3></span><span class="pill" id="phasePill" style="margin-left:auto"></span></div><div class="bd" id="tasklist"></div></div>
       <div class="panel" id="console"></div>
-      <div class="panel"><div class="hd"><span class="slash sm"><h3>${esc(t('lbl.comms'))}</h3></span></div><div class="bd" id="comms"></div></div>
-      <div class="panel"><div class="hd"><span class="slash sm"><h3>${esc(t('lbl.intel'))}</h3></span></div><div class="bd" id="intel"></div></div></div>`;
+      <details class="panel fold" id="radioBox"><summary><span class="slash sm"><h3>${esc(t('lbl.radio'))}</h3></span><span id="radioBadge"></span></summary><div class="bd" id="comms"></div></details>
+      <details class="panel fold"><summary><span class="slash sm"><h3>${esc(t('lbl.intel'))}</h3></span><span id="intelBadge" class="dim" style="font-size:12px"></span></summary><div class="bd" id="intel"></div></details></div>`;
     const ctx = { send, now: () => (net ? net.now() : 0), solo: false, sound, openTask: T => mg.open(T), focusControl: k => cons.focusControl(k) };
     cons = new U.Console(document.getElementById('console'), ctx);
     tasks = new U.TaskList(document.getElementById('tasklist'), ctx);
     mg = new U.MiniGame(ctx);
+    document.getElementById('comms').addEventListener('change', e => { if (e.target.id === 'sigTo') { sigTo = e.target.value; } });
     document.getElementById('comms').addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
-      if (b.dataset.to) { sigTo = b.dataset.to; lastHtml.comms = ''; update(); }
       if (b.dataset.sig) { send({ type: 'signal', to: sigTo, code: b.dataset.sig }); sound.radio(); U.toast(t('fb.sent') + ': ' + t('sig.' + b.dataset.sig) + ' → ' + U.divName(sigTo)); }
       if (b.dataset.ack) { send({ type: 'ack_signal', id: b.dataset.ack }); }
     });
@@ -121,7 +122,7 @@
     if (mode !== 'game' || !cons) return;
     const pst = document.getElementById('pst');
     const banners = (v.banners || []).map(b => `<span class="pill warn">${esc(t('ev.' + b))}</span>`).join(' ') + (v.finalLap && v.phase === 'race' ? ` <span class="pill" style="background:var(--blue)">${esc(t('log.final_lap'))}</span>` : '') + (v.paused ? ` <span class="pill">${esc(t('lbl.paused'))}</span>` : '') + (v.commsDown ? ` <span class="pill bad">${esc(t('sig.down'))}</span>` : '');
-    const ps = `<div class="pstatus"><div class="stat"><small>${esc(t('lbl.pos'))}</small><b>${v.phase === 'race' ? 'P' + v.pos : '—'}</b></div><div class="stat"><small>${esc(t('lbl.lap'))}</small><b>${v.phase === 'race' ? Math.min(v.lap, v.laps) + '/' + v.laps : '—'}</b></div><div class="stat"><small>${esc(t('lbl.time'))}</small><b>${v.phase === 'race' ? U.fmtT(v.raceT) : U.fmtT(v.phaseLeft || 0)}</b></div><div class="stat"><small>${esc(t('lbl.track'))}</small><b style="font-size:16px">${esc(v.raining ? t('lbl.raining') : t('lbl.dry'))}</b></div></div>${banners ? `<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">${banners}</div>` : ''}`;
+    const ps = `<div class="pstatus" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div class="stat"><small>${esc(t('lbl.pos'))}</small><b>${v.phase === 'race' ? 'P' + v.pos : '—'}</b></div><div class="stat"><small>${esc(t('lbl.lap'))}</small><b>${v.phase === 'race' ? Math.min(v.lap, v.laps) + '/' + v.laps : '—'}</b></div><div class="stat"><small>${esc(t('lbl.time'))}</small><b>${v.phase === 'race' ? U.fmtT(v.raceT) : U.fmtT(v.phaseLeft || 0)}</b></div></div>${banners ? `<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">${banners}</div>` : ''}`;
     if (lastHtml.pst !== ps) { pst.innerHTML = ps; lastHtml.pst = ps; }
     document.getElementById('phasePill').textContent = t('phase.' + v.phase);
     cons.update(v); tasks.update(v); mg.sync(v);
@@ -129,15 +130,20 @@
     if (urgent && mg.openId !== urgent.id) mg.open(urgent);
     // comms
     const myDivs = v.me ? v.me.divs : [];
-    const sigs = (v.signals || []).slice().reverse().map(s => {
+    const sigs = (v.signals || []).slice(-6).reverse().map(s => {
       const mine = s.from === (v.me && v.me.id), canAck = !mine && myDivs.includes(s.to) && s.needAck && !s.acked;
       if (!mine && !seenSig.has(s.id)) { seenSig.add(s.id); if (seenSig.size > 1) sound.radio(); }
       return `<div class="sigline"><span class="divdot" style="background:${U.DIVC[s.fromDiv]}"></span><span><b>${esc(s.name)}</b> <span class="dim">${esc(U.divName(s.fromDiv).split(' ')[0])} → ${esc(U.divName(s.to).split(' ')[0])}</span>: ${esc(t('sig.' + s.code))}${s.acked ? ` <span class="dim">✓ ${esc(t('sig.acked'))}</span>` : ''}</span>${canAck ? `<button class="btn" data-ack="${esc(s.id)}">${esc(t('sig.ack'))} ✓</button>` : ''}</div>`;
     }).join('');
-    const ch = `<div class="spaced sigto">${esc(t('lbl.send'))}</div><div class="seg">${U.DIVS.map(d => `<button data-to="${d}" class="${sigTo === d ? 'on' : ''}">${esc(U.divName(d).split(' ')[0])}</button>`).join('')}</div>
-      <div class="sigs">${['ready', 'help', 'box', 'problem', 'push', 'conserve', 'copy', 'wait'].map(c => `<button class="btn" data-sig="${c}" ${v.commsDown ? 'disabled' : ''}>${esc(t('sig.' + c))}</button>`).join('')}</div>${v.commsDown ? `<p class="pill bad">${esc(t('sig.down'))}</p>` : ''}${sigs}`;
-    const ce = document.getElementById('comms'); if (lastHtml.comms !== ch) { ce.innerHTML = ch; lastHtml.comms = ch; }
-    const ih = (v.intel || []).slice().reverse().map(i => `<div class="logline"><span class="t num">${U.fmtT(i.t)}</span><span class="divdot" style="background:${U.DIVC.data}"></span><span>${esc(U.logText({ key: 'intel_' + i.kind, p: i.p }))}</span></div>`).join('') || `<div class="empty">—</div>`;
+    const pending = (v.signals || []).filter(s => s.from !== (v.me && v.me.id) && myDivs.includes(s.to) && s.needAck && !s.acked).length;
+    const rb = document.getElementById('radioBadge'); if (rb) rb.innerHTML = pending ? `<span class="badge">${pending} ${esc(t('lbl.pending'))}</span>` : '';
+    const ib = document.getElementById('intelBadge'); if (ib) ib.textContent = (v.intel || []).length ? String((v.intel || []).length) : '';
+    if (pending && !lastHtml.autoOpened) { lastHtml.autoOpened = true; const box = document.getElementById('radioBox'); if (box) box.open = true; }
+    if (!pending) lastHtml.autoOpened = false;
+    const ch = `<div class="sigsel"><label class="dim" for="sigTo" style="font-size:12.5px">${esc(t('lbl.send'))}</label><select id="sigTo">${U.DIVS.map(d => `<option value="${d}" ${sigTo === d ? 'selected' : ''}>${esc(U.divName(d))}</option>`).join('')}</select></div>
+      <div class="sigrow">${['ready', 'help', 'problem', 'copy', 'box', 'push', 'conserve', 'wait'].map(c => `<button class="btn" data-sig="${c}" ${v.commsDown ? 'disabled' : ''}>${esc(t('sig.' + c))}</button>`).join('')}</div>${v.commsDown ? `<p class="pill bad">${esc(t('sig.down'))}</p>` : ''}${sigs}`;
+    const ce = document.getElementById('comms'); if (lastHtml.comms !== ch && !(document.activeElement && document.activeElement.id === 'sigTo')) { ce.innerHTML = ch; lastHtml.comms = ch; }
+    const ih = (v.intel || []).slice(-5).reverse().map(i => `<div class="logline"><span class="t num">${U.fmtT(i.t)}</span><span class="divdot" style="background:${U.DIVC.data}"></span><span>${esc(U.logText({ key: 'intel_' + i.kind, p: i.p }))}</span></div>`).join('') || `<div class="empty">—</div>`;
     const ie = document.getElementById('intel'); if (lastHtml.intel !== ih) { ie.innerHTML = ih; lastHtml.intel = ih; }
     if (v.phase !== lastPhase) { if (v.phase === 'race') sound.light(true); lastPhase = v.phase; }
     const bn = (v.banners || []).join(','); if (bn !== lastBanners) { if (bn.length > lastBanners.length) { sound.alert(); try { navigator.vibrate && navigator.vibrate(200); } catch (e) { /* ignore */ } } lastBanners = bn; }

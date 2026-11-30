@@ -32,7 +32,8 @@
       <div class="meta"><div><b>${esc(t('top.round'))}</b>${esc(t('top.event'))}</div><div class="ico">${U.icon('track')}<span><b>${esc(t('top.circuit'))}</b>${esc(t('top.len'))}</span></div>
       <div class="ico keep"><span id="conn" class="pill warn" style="border:0"></span>${room ? `<span class="pill">${esc(t('lbl.code'))} <b>${esc(room.code)}</b></span>` : ''}<button class="iconbtn" id="snd" aria-label="${esc(t('setup.sound'))}">${U.icon(sound.on ? 'sound' : 'mute')}</button><button class="iconbtn" id="fs" aria-label="fullscreen">${U.icon('full')}</button></div></div>`;
     document.getElementById('snd').onclick = () => { sound.init(); sound.setOn(!sound.on); store.set('hostsound', sound.on); topbar(); };
-    document.getElementById('fs').onclick = () => { try { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); } catch (e) { /* not allowed */ } };
+    document.getElementById('fs').onclick = () => U.toggleFullscreen();
+    top.classList.toggle('hide', mode === 'live');
   }
   function render() { stopLive(); topbar(); if (mode === 'setup') renderSetup(); else if (mode === 'lobby') renderLobby(); else if (mode === 'live') renderLive(); else renderResultsView(); }
 
@@ -70,7 +71,7 @@
         <div style="display:flex;gap:20px;align-items:center;flex-wrap:wrap"><div class="qr"><canvas id="qr"></canvas></div><div><div class="spaced">${esc(t('lbl.code'))}</div><div class="codebig">${esc(v.code)}</div><div class="mute" style="font-size:15px;overflow-wrap:anywhere">${esc(joinUrl().replace(/^https?:\/\//, ''))}</div>
         ${lan.length > 1 ? `<select class="input" id="ipSel" style="margin-top:8px">${lan.map(ip => `<option ${joinBase.includes(ip) ? 'selected' : ''}>${esc(ip)}</option>`).join('')}</select>` : ''}</div></div>
         ${v.net ? `<div class="mute" style="font-size:13px" id="netst"></div>` : ''}
-        ${screenOnly ? '' : cfgFields()}
+        ${screenOnly ? '' : `<details class="more" style="width:100%"><summary>${esc(t('host.settings'))}</summary>${cfgFields()}</details>`}
       </div></div>
       <div class="panel"><div class="hd"><span class="slash sm"><h3>${esc(t('host.lobby'))}</h3></span><span class="pill" id="pcount" style="margin-left:auto"></span></div><div class="bd">
         <div class="plist" id="plist"></div>
@@ -92,7 +93,7 @@
     const pl = document.getElementById('plist'); if (!pl || !v) return;
     const ps = v.players || [];
     document.getElementById('pcount').textContent = ps.length + ' / 50';
-    const html = ps.length ? ps.map(p => `<div class="pcard"><span class="divdot" style="background:${p.on ? '#3ddc97' : '#ff5a6a'}"></span><span><b>${esc(p.name)}</b><br><small class="dim">${esc(p.divs.map(U.divName).join(', ') || '—')} · ${p.n} ${esc(t('brief.roles'))}</small></span>${screenOnly ? '' : `<select data-p="${esc(p.id)}" aria-label="${esc(t('host.assign'))}">${U.DIVS.map(d => `<option value="${d}" ${p.divs[0] === d ? 'selected' : ''}>${esc(U.divName(d))}</option>`).join('')}</select>`}</div>`).join('') : `<div class="empty">${esc(t('host.noplayers'))}</div>`;
+    const html = ps.length ? ps.map(p => `<div class="pcard"><span class="divdot" style="background:${p.on ? '#3ddc97' : '#ff5a6a'}"></span><span><b>${esc(p.name)}</b> <small class="dim">· ${esc(p.divs.map(U.divShort).join(', ') || '—')}</small></span>${screenOnly ? '' : `<select data-p="${esc(p.id)}" aria-label="${esc(t('host.assign'))}">${U.DIVS.map(d => `<option value="${d}" ${p.divs[0] === d ? 'selected' : ''}>${esc(U.divName(d))}</option>`).join('')}</select>`}</div>`).join('') : `<div class="empty">${esc(t('host.noplayers'))}</div>`;
     if (lastHtml.pl !== html && !(document.activeElement && document.activeElement.tagName === 'SELECT')) { pl.innerHTML = html; lastHtml.pl = html; }
     const st = document.getElementById('start'); if (st) st.disabled = !ps.length;
   }
@@ -101,18 +102,24 @@
   function stopLive() { if (raf) cancelAnimationFrame(raf); raf = null; if (bc) { bc.destroy(); bc = null; } sound.engine(0, false); }
   function renderLive() {
     topbar();
-    app.innerHTML = `<div class="screenwrap" style="top:66px"><div class="stage"><canvas id="bc"></canvas><div class="hud" id="hud"></div></div><aside class="side ${side ? '' : 'hidden'}"><div id="ctlbox"></div><div id="side"></div></aside></div>
+    app.innerHTML = `<div class="screenwrap full"><div class="stage"><canvas id="bc"></canvas><div class="hud" id="hud"></div></div><aside class="side ${side ? '' : 'hidden'}"><div id="ctlbox"></div><div id="side"></div></aside></div>
       ${screenOnly ? '' : `<button class="btn fab hidden" id="fab">${esc(t('btn.controls'))}</button>`}`;
-    if (!screenOnly) document.getElementById('ctlbox').innerHTML = `<div class="panel"><div class="bd hostctl" style="padding-top:12px"><button class="btn" id="pause"></button><select id="evSel" aria-label="${esc(t('host.incident'))}">${['rain', 'overheat', 'tyre_deg', 'fuel', 'brakes', 'pit_equip', 'attack', 'yellow', 'safety_car', 'electrical', 'comms', 'undercut'].map(e => `<option value="${e}">${esc(t('ev.' + e))}</option>`).join('')}</select><button class="btn" id="trig">${esc(t('btn.trigger'))}</button><button class="btn" id="skip">${esc(t('btn.skip'))}</button><button class="btn warn" id="end">${esc(t('btn.end'))}</button><button class="btn" id="sideBtn">${esc(t('btn.screen'))}</button></div></div>`;
+    if (!screenOnly) document.getElementById('ctlbox').innerHTML = `<div class="panel"><div class="bd hostctl" style="padding-top:12px">
+      <button class="btn wide" id="fsBtn">⛶ ${esc(t('btn.full'))}</button><button class="btn" id="pause"></button><button class="btn" id="sndBtn">${U.icon(sound.on ? 'sound' : 'mute').replace('<svg', '<svg width="18" height="18"')}</button>
+      <select id="evSel" class="wide" aria-label="${esc(t('host.incident'))}">${['rain', 'overheat', 'tyre_deg', 'fuel', 'brakes', 'pit_equip', 'attack', 'yellow', 'safety_car', 'electrical', 'comms', 'undercut'].map(e => `<option value="${e}">${esc(t('ev.' + e))}</option>`).join('')}</select>
+      <button class="btn wide" id="trig">${esc(t('btn.trigger'))}</button><button class="btn" id="skip">${esc(t('btn.skip'))}</button><button class="btn" id="sideBtn">${esc(t('btn.screen'))}</button>
+      <button class="btn warn wide" id="end">${esc(t('btn.end'))}</button></div></div>`;
     if (screenOnly) { document.querySelector('.side').classList.add('hidden'); document.querySelector('.screenwrap').style.gridTemplateColumns = 'minmax(0,1fr)'; }
     bc = new U.Broadcast(document.getElementById('bc'), { padTop: 0.08, padBottom: 0.1 });
     if (!screenOnly) {
+      document.getElementById('fsBtn').onclick = () => U.toggleFullscreen();
       document.getElementById('pause').onclick = () => host(v && v.paused ? 'resume' : 'pause');
       document.getElementById('trig').onclick = () => host('trigger', { event: document.getElementById('evSel').value });
       document.getElementById('skip').onclick = () => host('skip');
       let arm = 0; const endB = document.getElementById('end');
       endB.onclick = () => { if (arm > Date.now()) host('end'); else { arm = Date.now() + 3000; endB.textContent = '✓ ' + t('btn.end') + '?'; setTimeout(() => { endB.textContent = t('btn.end'); }, 3000); } };
       const toggle = () => { side = !side; document.querySelector('.side').classList.toggle('hidden', !side); document.getElementById('fab').classList.toggle('hidden', side); document.querySelector('.screenwrap').style.gridTemplateColumns = side ? '' : 'minmax(0,1fr)'; };
+      document.getElementById('sndBtn').onclick = () => { sound.init(); sound.setOn(!sound.on); store.set('hostsound', sound.on); };
       document.getElementById('sideBtn').onclick = toggle; document.getElementById('fab').onclick = toggle;
       if (!side) { side = true; toggle(); }
     }
@@ -134,16 +141,15 @@
     v._prev = prevD; prevD = {}; v.teams.forEach(tm => { prevD[tm.id] = tm.d; });
     const hud = document.getElementById('hud'); if (!hud) return;
     const syncTR = (v.syncs || []).map(s => `<div class="box" style="border-color:#3ddc97"><small>${esc(t('sync.' + s.label))}</small><b>${s.hits}/${s.n}</b></div>`).join('');
-    U.renderHUD(hud, v, { extraTR: syncTR, noInd: side && !screenOnly });
+    U.renderHUD(hud, v, { extraTR: syncTR, noInd: side && !screenOnly, code: v.code });
     const sideEl = document.getElementById('side');
     if (sideEl && side) {
       const T = v.team || {};
-      const ready = v.phase === 'prep' ? `<div class="panel"><div class="bd" style="padding-top:12px"><div class="spaced">${esc(t('lbl.ready'))}</div><div class="readyrow">${U.DIVS.map(d => `<div class="${v.divReady[d] ? 'ok' : ''}">${esc(U.divName(d).split(' ')[0])}</div>`).join('')}</div>${v.locked ? `<span class="pill good">${esc(t('lbl.locked'))}</span>` : ''}</div></div>` : '';
-      const load = T.divLoad || {};
-      const ind = (k, x) => `<div class="stat"><small>${esc(t(k))}</small><b>${x == null ? '—' : x + '%'}</b></div>`;
-      const html = `${ready}<div class="cgrid" style="grid-template-columns:repeat(3,minmax(0,1fr))">${ind('lbl.teamsync', T.sync)}${ind('lbl.handover', T.handover)}${ind('lbl.taskrate', T.tasks)}</div><div class="panel"><div class="bd" style="padding-top:12px"><div class="spaced" style="margin-bottom:8px">${esc(t('host.load'))}</div>${U.DIVS.map(d => `<div class="divrow" style="grid-template-columns:120px 1fr auto"><span style="display:flex;gap:6px;align-items:center">${U.icon(d, U.DIVC[d]).replace('<svg', '<svg width="16" height="16"')}${esc(U.divName(d).split(' ')[0])}</span><div class="bar"><i style="width:${Math.min(100, (load[d] || 0) * 12)}%"></i></div><b class="num">${load[d] || 0}</b></div>`).join('')}</div></div>
-        <div class="panel"><div class="bd" style="padding-top:12px"><div class="spaced" style="margin-bottom:6px">${esc(t('lbl.comms'))}</div>${(v.log || []).slice().reverse().map(l => `<div class="logline"><span class="t num">${U.fmtT(l.t)}</span><span class="divdot" style="background:${U.DIVC[l.div] || '#6d7ea8'}"></span><span>${esc(U.logText(l))}</span></div>`).join('')}</div></div>
-        <div class="panel"><div class="bd" style="padding-top:12px"><div class="spaced" style="margin-bottom:6px">${esc(t('lbl.players'))} · ${(v.players || []).filter(p => p.on).length}/${(v.players || []).length}</div>${(v.players || []).map(p => `<div class="logline" style="grid-template-columns:auto 1fr auto"><span class="divdot" style="background:${p.on ? '#3ddc97' : '#ff5a6a'}"></span><span>${esc(p.name)}</span><small class="dim">${esc(p.divs.map(d => U.divName(d).split(' ')[0]).join('/'))}</small></div>`).join('')}</div></div>`;
+      const ready = v.phase === 'prep' ? `<div class="panel"><div class="bd" style="padding-top:12px"><div class="spaced">${esc(t('lbl.ready'))}</div><div class="readyrow">${U.DIVS.map(d => `<div class="${v.divReady[d] ? 'ok' : ''}">${esc(U.divShort(d))}</div>`).join('')}</div>${v.locked ? `<span class="pill good">${esc(t('lbl.locked'))}</span>` : ''}</div></div>` : '';
+      const on = (v.players || []).filter(p => p.on).length, all = (v.players || []).length;
+      const ind = (k, x, suf) => `<div class="stat"><small>${esc(t(k))}</small><b>${x == null ? '—' : x + (suf == null ? '%' : suf)}</b></div>`;
+      const html = `${ready}<div class="cgrid">${ind('lbl.teamsync', T.sync)}${ind('lbl.handover', T.handover)}${ind('lbl.taskrate', T.tasks)}${ind('lbl.players', on + '/' + all, '')}</div>
+        <div class="panel"><div class="bd" style="padding-top:12px"><div class="spaced" style="margin-bottom:6px">${esc(t('lbl.comms'))}</div>${(v.log || []).slice(-6).reverse().map(l => `<div class="logline"><span class="t num">${U.fmtT(l.t)}</span><span class="divdot" style="background:${U.DIVC[l.div] || '#6d7ea8'}"></span><span>${esc(U.logText(l))}</span></div>`).join('')}</div></div>`;
       if (lastHtml.side !== html) { sideEl.innerHTML = html; lastHtml.side = html; }
     }
     const pb = document.getElementById('pause'); if (pb) pb.textContent = v.paused ? t('btn.resume') : t('btn.pause');

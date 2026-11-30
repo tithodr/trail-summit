@@ -17,17 +17,18 @@
     const running = S && S.phase !== 'finished' && S.phase !== 'lobby';
     document.getElementById('top').innerHTML = `
       <div class="brand">${U.mark()}<div><b>RACE AS ONE</b><small>${esc(t('app.tag'))}</small></div></div>
-      <div class="sep"></div><div class="t2 mute" style="font-size:13px;font-style:italic">${esc(t('app.slogan'))}</div>
+      ${running ? '' : `<div class="sep"></div><div class="t2 mute" style="font-size:13px;font-style:italic">${esc(t('app.slogan'))}</div>`}
       <div class="meta">
-        <div><b>${esc(t('top.round'))}</b>${esc(t('top.event'))}</div>
-        <div class="ico">${U.icon('track')}<span><b>${esc(t('top.circuit'))}</b>${esc(t('top.len'))}</span></div>
+        ${running ? '' : `<div><b>${esc(t('top.round'))}</b>${esc(t('top.event'))}</div><div class="ico">${U.icon('track')}<span><b>${esc(t('top.circuit'))}</b>${esc(t('top.len'))}</span></div>`}
         <div class="ico keep">
-          ${running ? `<button class="iconbtn" id="pauseBtn" title="${esc(t(S.paused ? 'btn.resume' : 'btn.pause'))}" aria-label="${esc(t(S.paused ? 'btn.resume' : 'btn.pause'))}">${S.paused ? '▶' : '❚❚'}</button><button class="btn" id="endBtn" style="min-height:40px;padding:6px 12px">${esc(endArm > Date.now() ? '✓ ' + t('btn.end') + '?' : t('btn.end'))}</button>` : ''}
+          ${running ? `<button class="iconbtn" id="pauseBtn" title="${esc(t(S.paused ? 'btn.resume' : 'btn.pause'))}" aria-label="${esc(t(S.paused ? 'btn.resume' : 'btn.pause'))}">${S.paused ? '▶' : '❚❚'}</button><button class="btn ctlbtn" id="endBtn">${esc(endArm > Date.now() ? '✓ ' + t('btn.end') + '?' : t('btn.end'))}</button>` : ''}
+          <button class="iconbtn" id="fsBtn" aria-label="${esc(t('btn.full'))}">${U.icon('full')}</button>
           <button class="iconbtn" id="langBtn" aria-label="${esc(t('setup.lang'))}" style="font-weight:800">${settings.lang === 'en' ? 'ID' : 'EN'}</button>
           <button class="iconbtn" id="soundBtn" aria-label="${esc(t('setup.sound'))}">${U.icon(settings.sound ? 'sound' : 'mute')}</button>
         </div>
       </div>`;
     const q = id => document.getElementById(id);
+    q('fsBtn').onclick = () => U.toggleFullscreen();
     q('langBtn').onclick = () => { settings.lang = settings.lang === 'en' ? 'id' : 'en'; I.setLang(settings.lang); saveSettings(); rerender(); };
     q('soundBtn').onclick = () => { settings.sound = !settings.sound; sound.init(); sound.setOn(settings.sound); saveSettings(); topbar(); };
     if (q('pauseBtn')) q('pauseBtn').onclick = () => { R.act(S, 'me', { type: 'host', cmd: S.paused ? 'resume' : 'pause' }); topbar(); };
@@ -119,12 +120,12 @@
   function renderGame() {
     if (!S) return renderHub();
     stopGame(); view = 'game'; topbar();
-    app.innerHTML = `<div class="game">
-      <div class="leftcol"><div class="stage"><canvas id="bc"></canvas><div class="hud" id="hud"></div></div>
-        <div class="feed"><div class="panel"><div class="hd"><span class="slash sm"><h3>${esc(t('lbl.intel'))}</h3></span></div><div class="bd" id="intel"></div></div>
-          <div class="panel"><div class="hd"><span class="slash sm"><h3>${esc(t('lbl.comms'))}</h3></span></div><div class="bd" id="log"></div></div></div></div>
+    app.innerHTML = `<div class="solo2">
+      <div class="stage"><canvas id="bc"></canvas><div class="hud" id="hud"></div></div>
       <div class="rightcol"><div class="panel tasks"><div class="hd"><span class="slash sm"><h3>${esc(t('lbl.tasks'))}</h3></span><span class="pill" id="phasePill" style="margin-left:auto"></span></div><div class="bd" id="tasklist"></div></div>
-        <div class="panel" id="console"></div></div></div>`;
+        <div class="panel" id="console"></div>
+        <details class="panel fold"><summary><span class="slash sm"><h3>${esc(t('lbl.intel'))}</h3></span></summary><div class="bd" id="intel"></div></details>
+        <details class="panel fold"><summary><span class="slash sm"><h3>${esc(t('lbl.comms'))}</h3></span></summary><div class="bd" id="log"></div></details></div></div>`;
     bc = new U.Broadcast(document.getElementById('bc'), { padTop: 0.1, padBottom: 0.1 }); bc.rm = settings.rm;
     const ctx = { send, now, solo: true, sound, openTask: T => mg.open(T), focusControl: k => cons.focusControl(k) };
     cons = new U.Console(document.getElementById('console'), ctx);
@@ -157,9 +158,9 @@
     const urgent = v.tasks.find(x => x.pitStop || x.kind === 'sync');
     if (urgent && mg.openId !== urgent.id) mg.open(urgent);
     document.getElementById('phasePill').textContent = t('phase.' + v.phase) + (v.phaseLeft != null ? ' · ' + U.fmtT(v.phaseLeft) : '');
-    const intel = v.intel.slice().reverse().map(i => `<div class="logline"><span class="t num">${U.fmtT(i.t)}</span><span class="divdot" style="background:${U.DIVC.data}"></span><span>${esc(U.logText({ key: 'intel_' + i.kind, p: i.p }))}</span></div>`).join('');
+    const intel = v.intel.slice(-6).reverse().map(i => `<div class="logline"><span class="t num">${U.fmtT(i.t)}</span><span class="divdot" style="background:${U.DIVC.data}"></span><span>${esc(U.logText({ key: 'intel_' + i.kind, p: i.p }))}</span></div>`).join('');
     const el = document.getElementById('intel'); const ih = intel || `<div class="empty">—</div>`; if (el.dataset.h !== ih) { el.innerHTML = ih; el.dataset.h = ih; }
-    const log = S.log.slice(-16).reverse().filter(l => !/^intel_/.test(l.key)).map(l => `<div class="logline"><span class="t num">${U.fmtT(l.t)}</span><span class="divdot" style="background:${U.DIVC[l.div] || '#6d7ea8'}"></span><span>${esc(U.logText(l))}</span></div>`).join('');
+    const log = S.log.slice(-10).reverse().filter(l => !/^intel_/.test(l.key)).map(l => `<div class="logline"><span class="t num">${U.fmtT(l.t)}</span><span class="divdot" style="background:${U.DIVC[l.div] || '#6d7ea8'}"></span><span>${esc(U.logText(l))}</span></div>`).join('');
     const lg = document.getElementById('log'); if (lg.dataset.h !== log) { lg.innerHTML = log; lg.dataset.h = log; }
     // sound cues
     sound.engine(v.speed || 0, v.phase === 'race' && !S.paused);

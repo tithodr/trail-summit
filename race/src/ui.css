@@ -173,9 +173,9 @@ h1,h2,h3{margin:0;font-style:italic;font-weight:800;text-transform:uppercase;let
 .stat .bar{margin-top:6px}
 .stat.wide{grid-column:1/3}
 .ctl{margin-top:12px}
-.ctl .lab{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px}
-.ctl .lab b{font-size:13px}
-.ctl .lab small{font-size:11px;color:var(--dim);text-align:right}
+.ctl .lab{display:flex;align-items:center;gap:8px;margin-bottom:6px;min-height:24px}
+.ctl .lab b{font-size:14px}
+.ctl .trd{display:block;font-size:11.5px;color:var(--dim);margin-top:5px;line-height:1.35}
 .ctl.hl{animation:hl 1s 3}
 @keyframes hl{50%{box-shadow:0 0 0 3px var(--warn);border-radius:9px}}
 .autobtn{border:1px solid var(--line2);background:transparent;border-radius:6px;font-size:11px;padding:2px 7px;color:var(--mute)}
@@ -381,3 +381,50 @@ h1,h2,h3{margin:0;font-style:italic;font-weight:800;text-transform:uppercase;let
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important;transition:none!important}}
 .rm *{animation-duration:.01ms!important;animation-iteration-count:1!important;transition:none!important}
 @media print{body{background:#fff;color:#000}.top,.resbtns,.toasts{display:none}.panel{background:#fff;border-color:#ccc;box-shadow:none}.mute,.dim,.cat small{color:#333}.posbig .p{color:#0a2a8a;-webkit-text-fill-color:#0a2a8a}}
+
+/* --- simplified layout pass --- */
+.top.hide{display:none}
+.seg button{overflow:hidden;text-overflow:ellipsis;padding:8px 4px}
+.tabs button span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.tabs button{min-width:0}
+.phd{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.phd b{font-style:italic;font-weight:800;text-transform:uppercase;font-size:17px}
+.phd span{font-size:12px;color:var(--mute)}
+.hint{font-size:12.5px;color:var(--dim);margin:8px 0 0}
+.stat small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat b{overflow-wrap:anywhere}
+details.more{margin-top:12px;border-top:1px solid var(--line)}
+details.more>summary,details.fold>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;min-height:44px;font-weight:600;font-size:13.5px;color:var(--mute)}
+details.more>summary::-webkit-details-marker,details.fold>summary::-webkit-details-marker{display:none}
+details.more>summary::after,details.fold>summary::after{content:'▾';margin-left:auto;font-size:14px}
+details.more[open]>summary::after,details.fold[open]>summary::after{content:'▴'}
+details.fold{padding:0 14px}
+details.fold>summary{padding:4px 0}
+details.fold>summary h3{font-size:15px;color:var(--ink)}
+details.fold>.bd{padding:0 0 14px}
+.badge{background:var(--warn);color:#1a1300;border-radius:9px;font-size:11px;padding:1px 7px;font-weight:800}
+.sigrow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px 0}
+.sigrow button{min-height:42px;padding:6px 4px;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sigsel{display:flex;gap:8px;align-items:center}
+.sigsel select{flex:1;background:rgba(5,12,32,.7);border:1px solid var(--line2);border-radius:8px;min-height:44px;padding:8px}
+.pstatus .stat{padding:7px 10px}
+.pcard{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 8px;align-items:center}
+.pcard>span:nth-child(2){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pcard select{grid-column:1/3;margin-left:0;width:100%;min-height:36px}
+.hostctl{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.hostctl .wide{grid-column:1/3}
+.screenwrap.full{top:0!important}
+.mg h2{font-size:clamp(18px,5.2vw,24px)}
+.mg .spaced{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.18em}
+.solo2{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(340px,1fr);gap:14px;padding:12px max(12px,1.4vw);height:calc(100% - 66px);min-height:600px}
+.solo2 .stage{min-height:0}
+.solo2 .rightcol{display:flex;flex-direction:column;gap:12px;min-height:0;overflow:auto}
+.solo2 .tasks{max-height:none;flex:none}
+.solo2 .tasks .bd{max-height:34vh}
+.solo2 #console{flex:none}
+body.fs .top{display:none}
+body.fs .solo2,body.fs .game{height:100%}
+.top .ctlbtn{min-height:40px;padding:6px 12px;white-space:nowrap}
+@media (max-width:1100px){.solo2{grid-template-columns:minmax(0,1fr);height:auto}.solo2 .stage{min-height:56vw;max-height:60vh}.solo2 .rightcol{overflow:visible}.solo2 .tasks .bd{max-height:none}}
+@media (max-width:600px){.solo2{padding:8px;gap:10px}.solo2 .stage{min-height:86vw}.sigrow{grid-template-columns:repeat(2,minmax(0,1fr))}.top .t2,.top .meta>div:not(.keep){display:none}}
+.hostctl .btn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:8px 10px}

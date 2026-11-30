@@ -57,6 +57,7 @@
   }
   const roleName = tag => t('role.' + tag);
   const divName = d => t('div.' + d);
+  const divShort = d => t('divshort.' + d);
   function logText(l) {
     const p = Object.assign({}, l.p || {});
     if (p.ev) p.ev = t('ev.' + p.ev);
@@ -313,7 +314,7 @@
     let timeTxt = '';
     if (v.phase === 'prep' || v.phase === 'quali') timeTxt = fmtT(v.phaseLeft);
     else if (v.phase === 'race') timeTxt = fmtT(v.raceT);
-    const tower = (v.teams || []).map((tm, i) => `<div class="row${tm.us ? ' us' : ''}"><span>${i + 1}</span><i style="background:${esc(tm.color)}"></i><span>${esc(tm.us ? (v.cfg.teamName || tm.code).slice(0, 14) : tm.code)}${tm.pit ? ' <small>PIT</small>' : ''}</span><span class="g">${i === 0 ? (v.phase === 'race' ? t('lbl.lap') + ' ' + v.lap : '') : '+' + tm.gap.toFixed(1)}</span></div>`).join('');
+    const tower = (v.teams || []).map((tm, i) => `<div class="row${tm.us ? ' us' : ''}"><span>${i + 1}</span><i style="background:${esc(tm.color)}"></i><span>${esc(tm.code)}${tm.pit ? ' <small>PIT</small>' : ''}</span><span class="g">${i === 0 ? (v.phase === 'race' ? t('lbl.lap') + ' ' + v.lap : '') : '+' + tm.gap.toFixed(1)}</span></div>`).join('');
     const wIcon = v.raining ? 'rain' : v.weather === 'cloudy' ? 'cloud' : 'sun';
     const banners = [];
     (v.banners || []).forEach(b => { banners.push(`<span class="b${b === 'yellow' ? ' flag' : b === 'safety_car' ? ' sc' : ''}">${esc(t('ev.' + b))}</span>`); });
@@ -329,7 +330,7 @@
         ${timeTxt ? `<div class="box time"><small>${esc(t('lbl.time'))}${v.phase !== 'race' ? ' ' + esc(t('lbl.left')) : ''}</small><b>${timeTxt}</b></div>` : ''}
         ${us && v.phase === 'race' ? `<div class="box"><small>${esc(t('lbl.pos'))}</small><b>P${v.pos}</b></div>` : ''}</div>
       ${v.phase === 'race' || v.phase === 'grid' || v.phase === 'finished' ? `<div class="tower">${tower}</div>` : ''}
-      <div class="tr"><div class="box weather">${icon(wIcon)}<b style="font-size:15px">${esc(v.raining ? t('lbl.raining') : t('lbl.dry'))}</b></div>${opts.extraTR || ''}</div>
+      <div class="tr">${opts.code ? `<div class="box"><small>${esc(t('lbl.code'))}</small><b>${esc(opts.code)}</b></div>` : ''}<div class="box weather">${icon(wIcon)}<b style="font-size:15px">${esc(v.raining ? t('lbl.raining') : t('lbl.dry'))}</b></div>${opts.extraTR || ''}</div>
       <div class="banner">${banners.join('<br>')}</div>
       ${lights}
       ${opts.noInd ? '' : `<div class="teamind">${ind('lbl.teamsync', T.sync)}${ind('lbl.handover', T.handover)}${ind('lbl.taskrate', T.tasks)}</div>`}
@@ -352,71 +353,65 @@
     return `<svg class="gauge" viewBox="0 0 200 150"><path d="${arc(a0, a1, 80)}" stroke="rgba(120,150,230,.18)" stroke-width="12" fill="none" stroke-linecap="round"/>${rk ? `<path d="${arc(rk, a1, 80)}" stroke="rgba(255,90,106,.5)" stroke-width="12" fill="none"/>` : ''}<path d="${arc(a0, Math.max(a0 + 0.01, a), 80)}" stroke="${hot ? '#ff5a6a' : '#4f89ff'}" stroke-width="12" fill="none" stroke-linecap="round"/><line x1="100" y1="100" x2="${(100 + 64 * Math.cos(a)).toFixed(1)}" y2="${(100 + 64 * Math.sin(a)).toFixed(1)}" stroke="#fff" stroke-width="3" stroke-linecap="round"/><circle cx="100" cy="100" r="6" fill="#fff"/><text x="100" y="138" text-anchor="middle" fill="#fff" font-size="28" font-weight="800" font-style="italic" font-family="Saira,sans-serif">${Math.round(val)}${unit || ''}</text><text x="100" y="62" text-anchor="middle" fill="#a3b3d8" font-size="12" font-family="Saira,sans-serif">${esc(label)}</text></svg>`;
   }
 
-  // division panel builders: return HTML for the current view
+  // division panel builders: key numbers + controls first, everything else folded under "Detail"
+  const more = (ctx, html) => `<details class="more" data-more ${ctx.moreOpen ? 'open' : ''}><summary>${esc(t('lbl.more'))}</summary><div class="cgrid">${html}</div></details>`;
   const PANELS = {
     rc(v, ctx) {
       const D = v.D.rc || {}, C = v.controls, mine = k => ctx.owns(k);
-      const ready = DIVS.map(d => `<div class="${v.divReady[d] ? 'ok' : ''}">${esc(divName(d).split(' ')[0])}</div>`).join('');
-      const prep = v.phase === 'prep' ? `<div class="stat wide"><small>${esc(t('lbl.ready'))}</small><div class="readyrow">${ready}</div>
-        ${v.locked ? `<span class="pill good">${esc(t('lbl.locked'))}</span>` : `<button class="btn pri" data-act="lock" ${mine('pace') && DIVS.filter(d => d !== 'rc').every(d => v.divReady[d]) ? '' : 'disabled'}>${esc(t('btn.lock'))}</button>`}</div>` : '';
-      return `<div class="cgrid">
-        ${stat(t('lbl.pos'), 'P' + v.pos, '/ ' + (v.nTeams || (v.teams || []).length))}${stat(t('lbl.lapsleft'), D.lapsLeft != null ? Number(D.lapsLeft).toFixed(1) : '—', '')}
-        ${stat(t('lbl.ahead'), gapTxt(D.gapAhead), 's')}${stat(t('lbl.behind'), gapTxt(D.gapBehind), 's')}
-        ${D.gapAhead == null && v.phase === 'race' ? `<div class="stat wide dim" style="font-size:12px">${esc(t('lbl.stale'))}</div>` : ''}
-        ${stat(t('lbl.readiness'), (D.readiness || 0) + '%', '', D.readiness, barCls(D.readiness, 35, 60))}
-        ${stat(t('lbl.set'), t('v.' + (D.setCompound || 'medium')), D.setReady ? '✓' : t('lbl.notready'))}
-        ${stat(t('lbl.tyrelife'), D.tyre != null ? D.tyre : '—', t('lbl.laps'))}${stat(t('lbl.fuellaps'), D.fuelLaps != null ? D.fuelLaps : '—', t('lbl.laps'))}
-        ${prep}</div>
+      const prep = v.phase === 'prep' ? `<div class="stat wide"><small>${esc(t('lbl.ready'))}</small><div class="readyrow">${DIVS.map(d => `<div class="${v.divReady[d] ? 'ok' : ''}">${esc(divShort(d))}</div>`).join('')}</div>
+        ${v.locked ? `<span class="pill good">${esc(t('lbl.locked'))}</span>` : `<button class="btn pri" style="width:100%" data-act="lock" ${mine('pace') && DIVS.filter(d => d !== 'rc').every(d => v.divReady[d]) ? '' : 'disabled'}>${esc(t('btn.lock'))}</button>`}</div>` : '';
+      const stale = v.phase === 'race' && (D.fresh == null || D.fresh >= 40);
+      const gaps = stale ? '?' : gapTxt(D.gapAhead) + ' / ' + gapTxt(D.gapBehind != null ? -D.gapBehind : null);
+      return `<div class="cgrid">${prep}
+        ${stat(t('lbl.pos'), 'P' + v.pos, '/ ' + (v.nTeams || (v.teams || []).length))}${stat(t('lbl.readiness'), (D.readiness || 0) + '%', '', D.readiness, barCls(D.readiness, 35, 60))}
+        ${stat(t('lbl.gaps'), gaps, 's', null, null, true)}</div>
+        ${stale ? `<p class="hint">${esc(t('lbl.stale'))}</p>` : ''}
         ${ctlBlock('pace', ctx, seg('pace', ['conserve', 'normal', 'push'], C.pace, null, !mine('pace')))}
         ${ctlBlock('stance', ctx, seg('stance', ['defend', 'balanced', 'attack'], C.stance, null, !mine('stance')))}
-        ${ctlBlock('box', ctx, `<button class="btn big boxbtn${C.box ? ' on' : ''}" data-ctl="box" data-val="${C.box ? 'false' : 'true'}" ${!mine('box') || v.phase !== 'race' || v.inPit ? 'disabled' : ''}>${esc(v.inPit ? t('lbl.inpit') : C.box ? t('v.cancel') : t('v.box'))}</button>`)}`;
+        ${ctlBlock('box', ctx, `<button class="btn big boxbtn${C.box ? ' on' : ''}" data-ctl="box" data-val="${C.box ? 'false' : 'true'}" ${!mine('box') || v.phase !== 'race' || v.inPit ? 'disabled' : ''}>${esc(v.inPit ? t('lbl.inpit') : C.box ? t('v.cancel') : t('v.box'))}</button>`)}
+        ${more(ctx, `${stat(t('lbl.lapsleft'), D.lapsLeft != null ? Number(D.lapsLeft).toFixed(1) : '—', '')}${stat(t('lbl.set'), t('v.' + (D.setCompound || 'medium')), D.setReady ? '✓' : '')}${stat(t('lbl.tyrelife'), D.tyre != null ? D.tyre : '—', t('lbl.laps'))}${stat(t('lbl.fuellaps'), D.fuelLaps != null ? D.fuelLaps : '—', t('lbl.laps'))}`)}`;
     },
     rider(v, ctx) {
       const D = v.D.rider || {};
-      return `<div class="cgrid"><div class="stat wide">${gaugeSVG(D.speed || 0, 0, 220, null, t('lbl.speed'), '')}</div>
-        ${stat(t('lbl.grip'), (D.grip || 0) + '%', '', D.grip, barCls(D.grip, 80, 92))}${stat(t('lbl.form'), (D.form || 0) + '%', '', D.form, barCls(D.form, 40, 60))}
-        ${stat(t('lbl.tyres'), t('fe.' + (D.tyreFeel || 'good')), t('v.' + (D.compound || 'medium')))}${stat(t('lbl.brakes'), t('fe.' + (D.brakesFeel || 'good')), '')}
-        ${stat(t('lbl.ahead'), gapTxt(D.ahead), 's')}${stat(t('lbl.behind'), gapTxt(D.behind), 's')}</div>
-        <p class="dim" style="font-size:12.5px;margin:10px 0 0">${esc(t('rider.hint'))}</p>`;
+      return `<div class="cgrid">${stat(t('lbl.grip'), (D.grip || 0) + '%', '', D.grip, barCls(D.grip, 80, 92))}${stat(t('lbl.form'), (D.form || 0) + '%', '', D.form, barCls(D.form, 40, 60))}
+        ${stat(t('lbl.tyres'), t('fe.' + (D.tyreFeel || 'good')), '')}${stat(t('lbl.brakes'), t('fe.' + (D.brakesFeel || 'good')), '')}</div>
+        <p class="hint">${esc(t('rider.hint'))}</p>
+        ${more(ctx, `<div class="stat wide">${gaugeSVG(D.speed || 0, 0, 220, null, t('lbl.speed'), '')}</div>${stat(t('lbl.ahead'), gapTxt(D.ahead), 's')}${stat(t('lbl.behind'), gapTxt(D.behind), 's')}`)}`;
     },
     eng(v, ctx) {
       const D = v.D.eng || {}, C = v.controls, mine = k => ctx.owns(k);
-      return `<div class="cgrid"><div class="stat wide">${gaugeSVG(D.temp || 80, 70, 135, 116, t('lbl.temp'), '°')}</div>
-        ${stat(t('lbl.rel'), (D.reliability || 0) + '%', '', D.reliability, barCls(D.reliability, 40, 70))}${stat(t('lbl.elec'), (D.electrical || 0) + '%', '', D.electrical, barCls(D.electrical, 50, 80))}
-        ${stat(t('lbl.brakes'), (D.brakes || 0) + '%', '', D.brakes, barCls(D.brakes, 55, 80))}${stat(t('lbl.fuel'), (D.fuel || 0).toFixed ? D.fuel.toFixed(0) + '%' : '—', (D.fuelPerLap || 0) + '/' + t('lbl.lap').toLowerCase(), D.fuel, barCls(D.fuel, 15, 30))}
+      const hot = (D.temp || 0) >= 116;
+      return `<div class="cgrid">${stat(t('lbl.temp'), (D.temp || 0) + '°', '', clamp(((D.temp || 70) - 70) / 65 * 100, 0, 100), hot ? 'bad' : (D.temp || 0) > 108 ? 'warn' : 'good')}${stat(t('lbl.fuel'), Math.round(D.fuel || 0) + '%', '', D.fuel, barCls(D.fuel, 15, 30))}
         ${D.limp ? `<div class="stat wide"><span class="pill bad">${esc(t('err.limp'))}</span></div>` : ''}</div>
         ${ctlBlock('map', ctx, seg('map', [1, 2, 3, 4, 5], C.map, x => String(x), !mine('map')))}
         ${ctlBlock('mix', ctx, seg('mix', ['lean', 'std', 'rich'], C.mix, null, !mine('mix')))}
         ${ctlBlock('susp', ctx, seg('susp', ['soft', 'std', 'firm'], C.susp, null, !mine('susp')))}
         ${ctlBlock('cooling', ctx, seg('cooling', [false, true], C.cooling, x => x ? t('v.on') : t('v.off'), !mine('cooling')))}
-        ${ctlBlock('boost', ctx, `<button class="btn" style="width:100%" data-ctl="boost" data-val="true" ${!mine('boost') || D.boostCharge < 0.99 || v.phase !== 'race' ? 'disabled' : ''}>${D.boostOn ? '⚡ ON' : D.boostCharge >= 0.99 ? esc(t('v.fire')) : esc(t('v.charging')) + ' ' + Math.round((D.boostCharge || 0) * 100) + '%'}</button>`)}`;
+        ${ctlBlock('boost', ctx, `<button class="btn" style="width:100%" data-ctl="boost" data-val="true" ${!mine('boost') || D.boostCharge < 0.99 || v.phase !== 'race' ? 'disabled' : ''}>${D.boostOn ? '⚡ ON' : D.boostCharge >= 0.99 ? esc(t('v.fire')) : esc(t('v.charging')) + ' ' + Math.round((D.boostCharge || 0) * 100) + '%'}</button>`)}
+        ${more(ctx, `${stat(t('lbl.rel'), (D.reliability || 0) + '%', '', D.reliability, barCls(D.reliability, 40, 70))}${stat(t('lbl.elec'), (D.electrical || 0) + '%', '', D.electrical, barCls(D.electrical, 50, 80))}${stat(t('lbl.brakes'), (D.brakes || 0) + '%', '', D.brakes, barCls(D.brakes, 55, 80))}${stat(t('lbl.perlap'), D.fuelPerLap || 0, '%')}`)}`;
     },
     pit(v, ctx) {
       const D = v.D.pit || {}, C = v.controls, mine = k => ctx.owns(k), st = D.set || {};
-      const stops = (D.stops || []).map(s => `${s.stationary}s`).join(' · ') || '—';
-      return `<div class="cgrid">
-        ${stat(t('lbl.readiness'), (D.readiness || 0) + '%', '', D.readiness, barCls(D.readiness, 35, 60), true)}
-        ${stat(t('lbl.set'), t('v.' + (st.compound || 'medium')), st.progress >= 1 ? (st.validated ? t('lbl.validated') : t('lbl.prepared')) : Math.round((st.progress || 0) * 100) + '%', (st.progress || 0) * 100, st.progress >= 1 && st.validated ? 'good' : 'warn')}
-        ${stat(t('lbl.equip'), D.equipmentOk === false ? t('lbl.fault') : t('lbl.ok'), '')}
-        ${stat(t('ctl.box'), D.inPit ? t('lbl.inpit') : D.box ? t('lbl.boxcalled') : '—', '')}${stat(t('lbl.stops'), stops, '')}
-        ${D.tyre ? stat(t('lbl.tyres'), D.tyre.r + '%', 'F ' + D.tyre.f + '%', D.tyre.r, barCls(D.tyre.r, 25, 45), true) : ''}</div>
-        ${ctlBlock('prep', ctx, seg('prep', ['soft', 'medium', 'wet'], C.prep, null, !mine('prep')))}`;
+      const setState = st.progress >= 1 ? (st.validated ? '✓' : '…') : Math.round((st.progress || 0) * 100) + '%';
+      return `<div class="cgrid">${stat(t('lbl.readiness'), (D.readiness || 0) + '%', '', D.readiness, barCls(D.readiness, 35, 60))}
+        ${stat(t('lbl.set'), t('v.' + (st.compound || 'medium')), setState, (st.progress || 0) * 100, st.progress >= 1 && st.validated ? 'good' : 'warn')}
+        ${D.inPit || D.box || D.equipmentOk === false ? `<div class="stat wide">${D.inPit ? `<span class="pill warn">${esc(t('lbl.inpit'))}</span> ` : D.box ? `<span class="pill warn">${esc(t('lbl.boxcalled'))}</span> ` : ''}${D.equipmentOk === false ? `<span class="pill bad">${esc(t('lbl.equip'))}: ${esc(t('lbl.fault'))}</span>` : ''}</div>` : ''}</div>
+        ${ctlBlock('prep', ctx, seg('prep', ['soft', 'medium', 'wet'], C.prep, null, !mine('prep')))}
+        ${more(ctx, `${stat(t('lbl.stops'), (D.stops || []).map(s => s.stationary + 's').join(' · ') || '—', '')}${D.tyre ? stat(t('lbl.tyres'), D.tyre.r + '%', '', D.tyre.r, barCls(D.tyre.r, 25, 45)) : stat(t('lbl.tyres'), '—', '')}`)}`;
     },
     data(v, ctx) {
       const D = v.D.data || {};
       const f = (D.forecast || [])[0];
       const rows = (D.rivals || []).map((r, i) => `<tr class="${r.code === 'BLU' ? 'us' : ''}"><td>${i + 1}</td><td>${esc(r.code)}</td><td>${esc(t('v.' + r.comp))}</td><td style="text-align:right">${r.tire}%</td><td>${r.pitted ? '✓' : ''}</td></tr>`).join('');
-      return `<div class="cgrid"><div class="stat wide"><small>${esc(t('lbl.forecast'))} — ${esc(f ? t('lbl.rainin', { s: Math.max(0, f.in) }) : (D.wet > 0.25 ? t('lbl.raining') : t('lbl.none')))}</small><canvas class="radar" data-radar="1"></canvas></div>
-        ${stat(t('lbl.tyres'), 'R ' + (D.tireR || 0) + '%', 'F ' + (D.tireF || 0) + '%', D.tireR, barCls(D.tireR, 25, 45))}${stat(t('lbl.tyrelife'), D.tyreLaps, t('lbl.laps'))}
-        ${stat(t('lbl.fuellaps'), D.fuelLaps, '/ ' + D.lapsLeft)}${stat(t('lbl.grip'), (D.grip || 0) + '%', D.trackTemp + '°C')}
-        ${stat(t('lbl.ahead'), gapTxt(D.gapAhead), 's')}${stat(t('lbl.behind'), gapTxt(D.gapBehind), 's')}
-        ${(D.warnings || []).length ? `<div class="stat wide"><small>${esc(t('lbl.warnings'))}</small>${D.warnings.map(w => `<span class="pill warn">${esc(t('ev.' + w))}</span>`).join(' ')}</div>` : ''}
-        <div class="stat wide"><small>${esc(t('lbl.rivals'))}</small><table class="rtable">${rows}</table></div></div>`;
+      return `<div class="cgrid"><div class="stat wide"><small>${esc(t('lbl.forecast'))}: ${esc(f ? t('lbl.rainin', { s: Math.max(0, f.in) }) : (D.wet > 0.25 ? t('lbl.raining') : t('lbl.none')))}</small><canvas class="radar" data-radar="1"></canvas></div>
+        ${stat(t('lbl.tyres'), (D.tireR || 0) + '%', D.tyreLaps + ' ' + t('lbl.laps'), D.tireR, barCls(D.tireR, 25, 45))}${stat(t('lbl.fuellaps'), D.fuelLaps, '/ ' + D.lapsLeft)}
+        ${(D.warnings || []).length ? `<div class="stat wide"><small>${esc(t('lbl.warnings'))}</small>${D.warnings.map(w => `<span class="pill warn">${esc(t('ev.' + w))}</span>`).join(' ')}</div>` : ''}</div>
+        ${more(ctx, `${stat(t('lbl.grip'), (D.grip || 0) + '%', D.trackTemp + '°C')}${stat(t('lbl.gaps'), gapTxt(D.gapAhead) + ' / ' + gapTxt(D.gapBehind != null ? -D.gapBehind : null), 's')}<div class="stat wide"><small>${esc(t('lbl.rivals'))}</small><table class="rtable">${rows}</table></div>`)}`;
     },
   };
   function ctlBlock(key, ctx, inner) {
     const auto = ctx.solo && ctx.view.auto && key in ctx.view.auto && key !== 'boost';
-    return `<div class="ctl" data-ctlblock="${key}"><div class="lab"><b>${esc(t('ctl.' + key))}${auto ? ` <button class="autobtn${ctx.view.auto[key] ? ' on' : ''}" data-auto="${key}" title="AI">${esc(t('lbl.auto'))}${ctx.view.auto[key] ? ' ✓' : ''}</button>` : ''}</b><small>${esc(t('tr.' + key))}</small></div>${inner}</div>`;
+    return `<div class="ctl" data-ctlblock="${key}"><div class="lab"><b>${esc(t('ctl.' + key))}</b>${auto ? `<button class="autobtn${ctx.view.auto[key] ? ' on' : ''}" data-auto="${key}" title="AI">${esc(t('lbl.auto'))}${ctx.view.auto[key] ? ' ✓' : ''}</button>` : ''}</div>${inner}<small class="trd">${esc(t('tr.' + key))}</small></div>`;
   }
   function drawRadar(cv, v, time) {
     const D = v.D.data; if (!cv || !D) return;
@@ -450,6 +445,8 @@
       el.innerHTML = `<div class="tabs" role="tablist"></div><div class="cpanel"></div>`;
       this.tabsEl = el.firstChild; this.panel = el.lastChild;
       el.addEventListener('click', e => this.onClick(e));
+      this.moreOpen = {};
+      el.addEventListener('toggle', e => { if (e.target.matches && e.target.matches('details[data-more]')) this.moreOpen[this.tab] = e.target.open; }, true);
     }
     owns(key) { const v = this.view; if (!v || !v.me) return false; const owner = root.RAO_CONTROL_OWNER[key]; return v.me.roles.includes(owner); }
     onClick(e) {
@@ -471,10 +468,10 @@
       const divs = v.me.divs.length ? v.me.divs : DIVS;
       if (!this.tab || !divs.includes(this.tab)) this.tab = divs[0];
       const counts = {}; (v.tasks || []).forEach(T => { counts[T.div] = (counts[T.div] || 0) + 1; });
-      const tabsHtml = divs.map(d => `<button role="tab" data-tab="${d}" class="${d === this.tab ? 'on' : ''}">${icon(d, DIVC[d])}<span>${esc(divName(d))}</span>${counts[d] ? `<span class="n">${counts[d]}</span>` : ''}</button>`).join('');
+      const tabsHtml = divs.map(d => `<button role="tab" data-tab="${d}" class="${d === this.tab ? 'on' : ''}">${icon(d, DIVC[d])}<span>${esc(divShort(d))}</span>${counts[d] ? `<span class="n">${counts[d]}</span>` : ''}</button>`).join('');
       if (tabsHtml !== this.tabsCache) { this.tabsEl.innerHTML = tabsHtml; this.tabsCache = tabsHtml; }
-      const prepBtn = v.phase === 'prep' && this.tab !== 'rc' && !v.divReady[this.tab] ? `<button class="btn pri" style="width:100%;margin-bottom:10px" data-act="ready" data-div="${this.tab}">${esc(t('btn.ready'))} — ${esc(divName(this.tab))}</button>` : '';
-      const html = `<div class="spaced" style="margin-bottom:8px">${esc(t('divs.' + this.tab))}</div>${prepBtn}` + PANELS[this.tab](v, { owns: k => this.owns(k), solo: this.ctx.solo, view: v });
+      const prepBtn = v.phase === 'prep' && this.tab !== 'rc' && !v.divReady[this.tab] ? `<button class="btn pri" style="width:100%;margin-bottom:10px" data-act="ready" data-div="${this.tab}">${esc(t('btn.ready'))}</button>` : '';
+      const html = `<div class="phd"><b>${esc(divName(this.tab))}</b><span>${esc(t('divs.' + this.tab))}</span></div>${prepBtn}` + PANELS[this.tab](v, { owns: k => this.owns(k), solo: this.ctx.solo, view: v, moreOpen: !!this.moreOpen[this.tab] });
       if (html !== this.cache || force) {
         // don't rebuild under a pressed pointer (keeps clicks reliable)
         if (this.pressing && !force) return;
@@ -833,6 +830,21 @@
     win() { [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.35, 'triangle', 0.16, i * 0.14)); }
   }
 
+  // ---------------------------------------------------------------- full screen (with Safari prefix and iPhone hint)
+  function toggleFullscreen() {
+    const d = document, el = d.documentElement;
+    const fsEl = d.fullscreenElement || d.webkitFullscreenElement;
+    try {
+      if (fsEl) { (d.exitFullscreen || d.webkitExitFullscreen).call(d); return; }
+      const req = el.requestFullscreen || el.webkitRequestFullscreen;
+      if (!req) { toast(t('fs.ios')); return; }
+      const r = req.call(el, { navigationUI: 'hide' }); if (r && r.catch) r.catch(() => toast(t('fs.denied')));
+    } catch (e) { toast(t('fs.denied')); }
+  }
+  const syncFsClass = () => document.body.classList.toggle('fs', !!(document.fullscreenElement || document.webkitFullscreenElement));
+  document.addEventListener('fullscreenchange', syncFsClass); document.addEventListener('webkitfullscreenchange', syncFsClass);
+  document.addEventListener('keydown', e => { if ((e.key === 'f' || e.key === 'F') && !/INPUT|TEXTAREA|SELECT/.test((e.target && e.target.tagName) || '')) toggleFullscreen(); });
+
   // ---------------------------------------------------------------- toasts
   function toast(msg, cls) {
     let box = $('.toasts'); if (!box) { box = document.createElement('div'); box.className = 'toasts'; box.setAttribute('aria-live', 'polite'); document.body.appendChild(box); }
@@ -841,5 +853,5 @@
     setTimeout(() => el.remove(), 3800);
   }
 
-  root.RAOUI = { DIVS, DIVC, esc, fmtT, icon, mark, t, Broadcast, demoView, renderHUD, Console, TaskList, MiniGame, renderResults, reportText, Sound, toast, logText, comText, taskTitle, roleName, divName, condControl };
+  root.RAOUI = { toggleFullscreen, divShort, DIVS, DIVC, esc, fmtT, icon, mark, t, Broadcast, demoView, renderHUD, Console, TaskList, MiniGame, renderResults, reportText, Sound, toast, logText, comText, taskTitle, roleName, divName, condControl };
 })(typeof self !== 'undefined' ? self : this);
