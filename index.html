@@ -226,6 +226,16 @@ body.light .po button i,body.light .quiz .o i{background:rgba(24,44,90,.08)}
 .opr input[type=radio]{width:18px;height:18px;accent-color:var(--ok)}
 input[type=color]{padding:3px;height:40px;cursor:pointer}
 #saved{color:var(--ok);font-weight:600;font-size:14px}
+#saved.err{color:#FFB4B6}
+.dbst{display:inline-flex;align-items:center;gap:8px;font-size:13.5px;color:var(--soft)}
+.dbst i{width:9px;height:9px;border-radius:50%;background:var(--mute)}
+.dbst.ok i{background:var(--ok)}.dbst.bad i{background:var(--bad)}
+.rlist{display:grid;gap:10px;margin-top:14px}
+.rlist .it{margin:0}
+.rlist .rr{display:flex;gap:10px;font-size:13.5px;color:var(--soft);padding:3px 0}
+.rlist .rr b{width:22px;color:var(--snow)}
+.rlist .rr span{flex:1}
+.rmeta{color:var(--mute);font-size:12.5px;margin-top:2px}
 @media(max-width:760px){.sec{grid-template-columns:1fr;gap:14px}}
 
 /* ---------- PHONE ---------- */
@@ -527,6 +537,42 @@ function parseModels(s){return String(s||'').split(',').map(x=>x.trim()).filter(
 function parseColors(s){return String(s||'').split(',').map(x=>{const[a,b]=x.split(':');return{n:(a||'').trim(),h:/^#[0-9a-f]{6}$/i.test((b||'').trim())?b.trim():'#888888'}}).filter(c=>c.n).slice(0,10)}
 function parseRegions(s){return String(s||'').split(';').map(x=>{const[a,b]=x.split(':');return{n:(a||'').trim(),c:String(b||'').split(',').map(y=>y.trim()).filter(Boolean)}}).filter(r=>r.n&&r.c.length).slice(0,3)}
 function saveCfg(c){try{localStorage.setItem('trail_cfg',JSON.stringify(c))}catch(e){}}
+
+/* ===================== DATABASE ONLINE (Supabase) ===================== */
+// Isi dua baris ini dari Supabase: Project Settings > API (Project URL dan publishable/anon key).
+// Kunci ini memang boleh publik; keamanan data diatur oleh password admin di database.
+const SB_URL='';
+const SB_KEY='';
+const Cloud=(()=>{
+  const on=!!(SB_URL&&SB_KEY);
+  let st=on?'memuat':'off',updated=null,lastPull=0;
+  async function req(path,opt={}){
+    const r=await fetch(SB_URL.replace(/\/+$/,'')+'/rest/v1/'+path,{...opt,headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY,'Content-Type':'application/json',...(opt.headers||{})}});
+    if(!r.ok){let m='';try{const j=await r.json();m=j.message||j.hint||''}catch(e){}throw new Error(m||('HTTP '+r.status))}
+    const t=await r.text();return t?JSON.parse(t):null;
+  }
+  const rpc=(fn,args)=>req('rpc/'+fn,{method:'POST',body:JSON.stringify(args)});
+  const pin={get(){try{return localStorage.getItem('trail_pin')||''}catch(e){return''}},set(v){try{v?localStorage.setItem('trail_pin',v):localStorage.removeItem('trail_pin')}catch(e){}}};
+  // Ambil pengaturan terbaru dari database; true kalau berbeda dari yang ada di laptop ini.
+  async function pull(force){
+    if(!on||(!force&&Date.now()-lastPull<5000))return false;lastPull=Date.now();
+    try{
+      const rows=await req('app_config?id=eq.main&select=data,updated_at');st='tersambung';
+      if(rows&&rows[0]){updated=rows[0].updated_at;const nx=JSON.stringify(rows[0].data);let cur=null;try{cur=localStorage.getItem('trail_cfg')}catch(e){}
+        if(cur!==nx){try{localStorage.setItem('trail_cfg',nx)}catch(e){}return true}}
+      return false;
+    }catch(e){st='gagal';return false}
+  }
+  async function push(c){
+    if(!on)return{ok:false,msg:'database belum diatur'};
+    const p=pin.get();if(!p)return{ok:false,msg:'isi password admin di bagian Database online'};
+    try{updated=await rpc('save_config',{p_pin:p,p_data:c});st='tersambung';return{ok:true}}
+    catch(e){return{ok:false,msg:/password/i.test(e.message)?'password admin salah':e.message}}
+  }
+  async function saveResult(r){if(!on)return;try{await req('game_results',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify(r)})}catch(e){console.warn('Hasil game gagal disimpan',e)}}
+  async function results(n){const p=pin.get();if(!p)throw new Error('isi password admin dulu');try{return await rpc('get_results',{p_pin:p,p_limit:n||30})}catch(e){throw new Error(/password/i.test(e.message)?'password admin salah':e.message)}}
+  return{on,pull,push,saveResult,results,pin,status:()=>st,updated:()=>updated};
+})();
 function show(id){['menu','host','admin','phone'].forEach(s=>$(s).classList.toggle('hide',s!==id))}
 function go(v){location.hash=v;route()}
 let hostStarted=false;
@@ -536,6 +582,13 @@ function route(){
   if(h==='host'||h==='gudang'){show('host');if(!hostStarted){hostStarted=true;Host.init(h)}else if(Host.game()!==(h==='gudang'?'gudang':'trail'))location.reload();else Host.reloadCfg()}
   else if(h==='admin'){show('admin');Admin.render()}
   else{show('menu');const c=loadCfg();$('mg1').textContent=c.title;$('mg2').textContent=c.gTitle;document.title=c.title}
+  if(Cloud.on)Cloud.pull().then(ch=>{
+    const v=location.hash.slice(1);
+    if(v==='admin')Admin.status(ch);
+    if(!ch)return;
+    if(v==='host'||v==='gudang'){if(hostStarted)Host.reloadCfg()}
+    else if(v!=='admin'){const c=loadCfg();$('mg1').textContent=c.title;$('mg2').textContent=c.gTitle;document.title=c.title}
+  });
 }
 window.addEventListener('hashchange',route);
 
@@ -718,7 +771,13 @@ const Host=(()=>{
       teams:T.map(t=>({name:t.name,color:t.color,r:t.rank,f:+frac(t).toFixed(3),sc:Math.round(t.p)}))};
   }
   function sendMe(pid){const p=P[pid];if(p&&!p.bot)net.send(pid,{t:'me',team:p.team,name:p.name})}
-  function setPhase(ph,timer){G.phase=ph;G.timer=timer||0;G.tmax=timer||1;ranking();net.broadcast(pub());ui()}
+  function setPhase(ph,timer){G.phase=ph;G.timer=timer||0;G.tmax=timer||1;ranking();net.broadcast(pub());ui();if(ph==='end')saveRes()}
+  function saveRes(){
+    const real=Object.values(P).filter(p=>!p.bot);
+    Cloud.saveResult({game:G.game,title:TITLE(),mode:cfg.mode||'team',players:real.length,
+      data:{rounds:RN(),ranking:ranking().map(t=>({rank:t.rank,name:t.name,score:Math.round(t.p),pct:isG()?null:Math.round(clamp(t.p/G.trackLen)*100),summit:!!t.fin,delivered:isG()?(t.del||0):null,
+        members:SOLO()?null:real.filter(p=>p.team===t.i).map(p=>p.name)}))}});
+  }
 
   function onMsg(pid,m){
     let p=P[pid];
@@ -937,7 +996,7 @@ const Host=(()=>{
       el.querySelectorAll('[data-s]').forEach(i=>i.onchange=()=>{const k=i.dataset.s;let v=i.value;if(i.type==='number')v=+v;if(k==='pick')v=v==='true';if(k==='gChoices')v=+v;d[k]=v;if(k==='mode')draw()});
       $('sCancel').onclick=()=>el.classList.add('hide');
       $('sFull').onclick=()=>{el.classList.add('hide');go('admin')};
-      $('sSave').onclick=()=>{const n=normCfg(d);saveCfg(n);el.classList.add('hide');reloadCfg()};
+      $('sSave').onclick=()=>{const n=normCfg(d);saveCfg(n);el.classList.add('hide');reloadCfg();if(Cloud.on)Cloud.push(n).then(r=>{if(!r.ok)console.warn('Belum tersimpan online: '+r.msg)})};
     };
     draw();el.classList.remove('hide');
   }
@@ -1711,7 +1770,13 @@ const Admin=(()=>{
       <button class="ghost" onclick="Admin.exp()">Export</button><button class="ghost" onclick="$('imp').click()">Import</button>
       <button class="ghost danger" onclick="Admin.reset()">Kembalikan default</button>
       <input type="file" id="imp" accept=".json,application/json" class="hide" onchange="Admin.imp(this)"></div></div><main>
-      <p class="intro-t">Pengaturan tersimpan di browser laptop ini. Buka layar host dari browser yang sama. Perubahan dipakai saat game berada di lobby.</p>`;
+      <p class="intro-t">${Cloud.on?'Pengaturan tersimpan online di database, jadi bisa dibuka dari laptop mana pun. Perubahan dipakai saat game berada di lobby.':'Pengaturan tersimpan di browser laptop ini. Buka layar host dari browser yang sama. Perubahan dipakai saat game berada di lobby.'}</p>`;
+    if(Cloud.on)h+=`<div class="sec"><div><h2>Database online</h2><p>Password admin dibutuhkan untuk menyimpan pengaturan dan melihat riwayat hasil. Cukup diisi sekali per laptop.</p></div><div>
+      <div class="fg"><div><label>Status</label><span class="dbst" id="dbst"><i></i><span></span></span></div>
+      <div><label>Password admin</label><input type="password" id="dbpin" autocomplete="current-password" value="${esc(Cloud.pin.get())}"></div>
+      <div><label>&nbsp;</label><button class="ghost" onclick="Admin.pullNow()">Muat ulang dari database</button></div></div>
+      <div style="margin-top:22px;display:flex;gap:10px;align-items:center"><b style="font-family:var(--fd);font-size:19px;flex:1">Riwayat hasil game</b><button class="ghost mini" onclick="Admin.showRes()">Tampilkan</button></div>
+      <div class="rlist" id="rlist"></div></div></div>`;
     h+=`<div class="sec"><div><h2>Umum</h2><p>Nama game tampil di menu, layar host, QR, HP pemain, dan layar juara. Jumlah tim dan kepekaan sensor HP juga diatur di sini.</p></div><div class="fg">
       ${f('Nama game pendakian','title','text','maxlength=40')}
       ${f('Tulisan papan dealer di puncak','shopName','text','maxlength=24')}
@@ -1745,6 +1810,7 @@ const Admin=(()=>{
       <input data-k="quiz.${i}.q" value="${esc(q.q)}">`+q.opts.map((o,j)=>`<div class="opr"><input type="radio" name="qa${i}" ${q.a===j?'checked':''} onchange="Admin.setA(${i},${j})" aria-label="Jawaban benar"><input data-k="quiz.${i}.opts.${j}" value="${esc(o)}"></div>`).join('')+`</div>`).join('')+
       `<button class="ghost" onclick="Admin.addQ()">Tambah soal</button></div></div></main>`;
     A.innerHTML=h;
+    if(Cloud.on){status();$('dbpin').addEventListener('change',e=>Cloud.pin.set(e.target.value.trim()))}
     A.querySelectorAll('[data-k]').forEach(el=>el.addEventListener('change',()=>{
       let v=el.value;if(el.type==='number')v=+v;if(el.dataset.b)v=v==='1';
       set(el.dataset.k,v);
@@ -1754,9 +1820,34 @@ const Admin=(()=>{
   function f(label,k,type,extra=''){return`<div><label>${label}</label><input type="${type}" data-k="${k}" value="${esc(get(k))}" ${extra}></div>`}
   function get(k){return k.split('.').reduce((o,p)=>o?.[p],c)}
   function set(k,v){const ps=k.split('.'),l=ps.pop();ps.reduce((o,p)=>o[p],c)[l]=v}
-  function note(t){const s=$('saved');if(s){s.textContent=t;setTimeout(()=>{if($('saved'))$('saved').textContent=''},2500)}}
-  return{render,
-    save(){c=normCfg(c);saveCfg(c);note('Tersimpan')},
+  let noteT=0;
+  function note(t,err,ms){const s=$('saved');if(s){s.textContent=t;s.classList.toggle('err',!!err);clearTimeout(noteT);if(ms!==0)noteT=setTimeout(()=>{if($('saved'))$('saved').textContent=''},ms||2500)}}
+  function status(changed){
+    const el=$('dbst');if(!el)return;const s=Cloud.status(),u=Cloud.updated();
+    el.className='dbst '+(s==='tersambung'?'ok':s==='gagal'?'bad':'');
+    el.querySelector('span').textContent=s==='tersambung'?'Tersambung'+(u?', terakhir diubah '+new Date(u).toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'short'}):''):s==='gagal'?'Gagal tersambung':'Memuat…';
+    if(changed){c=null;render();note('Pengaturan terbaru dimuat dari database')}
+  }
+  const gname=g=>g==='gudang'?'Gudang':'Pendakian';
+  return{render,status,
+    save(){
+      c=normCfg(c);saveCfg(c);
+      if(!Cloud.on){note('Tersimpan');return}
+      note('Menyimpan online…',false,0);
+      Cloud.push(c).then(r=>{r.ok?note('Tersimpan online'):note('Tersimpan di laptop ini, belum online: '+r.msg,true,6000);status()});
+    },
+    pullNow(){note('Memuat…',false,0);Cloud.pull(true).then(ch=>{status(ch);if(!ch)note(Cloud.status()==='gagal'?'Gagal tersambung ke database':'Sudah versi terbaru',Cloud.status()==='gagal')})},
+    showRes(){
+      const L=$('rlist');L.innerHTML='<div class="rmeta">Memuat…</div>';
+      Cloud.results(30).then(rows=>{
+        if(!rows||!rows.length){L.innerHTML='<div class="rmeta">Belum ada hasil tersimpan. Hasil otomatis tersimpan setiap game selesai sampai layar juara.</div>';return}
+        L.innerHTML=rows.map(r=>{const rk=(r.data&&r.data.ranking)||[];
+          return`<div class="it"><div class="hd"><b>${esc(r.title||'Game')}<span class="ty">${gname(r.game)}, ${r.mode==='solo'?'individu':'tim'}, ${r.players||0} pemain</span></b></div>
+          <div class="rmeta">${new Date(r.created_at).toLocaleString('id-ID',{dateStyle:'full',timeStyle:'short'})}</div>`+
+          rk.slice(0,5).map(t=>`<div class="rr"><b>${t.rank}</b><span>${esc(t.name)}${t.members&&t.members.length?` <span class="rmeta">(${esc(t.members.join(', '))})</span>`:''}</span><span style="flex:none">${r.game==='gudang'?t.score+' poin':t.summit?'Puncak':(t.pct||0)+'%'}</span></div>`).join('')+
+          (rk.length>5?`<div class="rmeta">dan ${rk.length-5} lainnya</div>`:'')+`</div>`}).join('');
+      }).catch(e=>{L.innerHTML=`<div class="rmeta" style="color:#FFB4B6">Gagal memuat: ${esc(e.message)}</div>`});
+    },
     reset(){c=normCfg({});render();note('Default dimuat, klik Simpan')},
     mv(i,d){const j=i+d;if(j<0||j>=c.rounds.length)return;[c.rounds[i],c.rounds[j]]=[c.rounds[j],c.rounds[i]];render()},
     del(k,i){c[k].splice(i,1);if(k==='rounds'&&!c.rounds.length)c=normCfg(c);render()},
