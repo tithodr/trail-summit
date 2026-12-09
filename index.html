@@ -439,7 +439,8 @@ button.xrow{cursor:pointer}button.xrow:active{transform:scale(.985)}
     <div class="games">
       <button class="game" onclick="go('host')"><b id="mg1">Trail Summit Challenge</b><span>Pendakian tim ke puncak dengan teriak, tap, goyang, dan kuis</span></button>
       <button class="game" onclick="go('gudang')"><img class="glogo" src="assets/yours-logo-white.png" alt="YOURS" onerror="this.remove()"><b id="mg2">Gudang Motor Online</b><span>Proses pesanan motor dari order sampai dikirim truk</span></button>
-      <button class="game" onclick="location.href='race/host.html'"><b>Race As One</b><span>Satu tim balap motor: 5 divisi saling bergantung melawan tim AI, 1–50 pemain</span></button>
+      <!-- Race As One disembunyikan; hapus class "hide" untuk memunculkan lagi -->
+      <button class="game hide" onclick="location.href='race/host.html'"><b>Race As One</b><span>Satu tim balap motor: 5 divisi saling bergantung melawan tim AI, 1–50 pemain</span></button>
     </div>
     <div class="row">
       <button class="ghost" onclick="go('admin')">Atur challenge</button>
